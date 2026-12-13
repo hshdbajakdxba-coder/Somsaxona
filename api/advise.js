@@ -31,6 +31,7 @@ ${(event.options || []).slice(0, 3).map((o, i) => `${i}. ${String(o.label).slice
 - Typical market price for a somsa nearby: about 10,000 so'm with ~45 g meat.
 - Last weeks (sold / demanded / profit): ${(Array.isArray(c.recentWeeks) ? c.recentWeeks : []).slice(-4).map((w) => `${w.sold}/${w.demand}/${w.profit}`).join(', ') || 'first week'}
 - Rent 7,000,000/month, utilities 1,800,000/month.
+- Investments already made: ${(Array.isArray(c.upgrades) ? c.upgrades : []).map((s) => String(s).slice(0, 20)).join(', ') || 'none'}
 
 ${ev}`;
 

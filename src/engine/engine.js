@@ -5,6 +5,7 @@
 
 import { SOMSA as B, DECISION_LIMITS as DL } from '../data/somsa.js';
 import { clampEffects, hasMultiplier } from '../shared/effects.js';
+import { upgradeEffects } from '../data/progress.js';
 
 const WEEKS_PER_MONTH = 4.345;
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -51,6 +52,8 @@ export function newGame({ name = 'Somsaxona', seed, startMonth } = {}) {
     market: { meat: B.inputs.meat, flour: B.inputs.flour },
     modifiers: [],
     history: [],
+    upgrades: {},
+    missionsDone: {},
     status: 'playing',
   };
 }
@@ -88,17 +91,32 @@ function dailyCapacity(bakers, helpers, morale, capMult) {
   return raw * (0.8 + (0.4 * morale) / 100) * capMult;
 }
 
+// Kunlik talab (shovqinsiz, dam olish kunisiz) — simulyatsiya va sahna bir xil formulani ishlatadi
+function baseDailyDemand(s, d, reputation, mods, up) {
+  const rel = d.price / B.ref.price;
+  // Narx bozordagidan qanchalik uzoq bo'lsa, mijozlar shuncha sezgir bo'ladi
+  const elasticity = B.elasticity + 3 * Math.max(0, rel - 1);
+  const priceF = Math.pow(rel, -elasticity);
+  const repF = 0.3 + (1.4 * clamp(reputation, 0, 100)) / 100;
+  const qualF = Math.pow(clamp(d.meatG / B.ref.meatG, 0.4, 1.8), 0.8);
+  const mktF = 1 + 0.12 * Math.log1p(d.marketing / 300000);
+  return B.ref.dailyDemand * priceF * repF * qualF * mktF * B.season[monthOf(s)] * mods.demand * up.demandMult;
+}
+
 // Qaror panelida "joriy tannarx" va quvvatni ko'rsatish uchun
 export function preview(state, decision) {
   const d = clampDecision(decision);
   const mods = activeMods(state.modifiers);
   const bakers = clamp(state.staff.bakers + d.hireBaker, 1, 6);
   const helpers = clamp(state.staff.helpers + d.hireHelper, 0, 8);
+  const up = upgradeEffects(state.upgrades);
   const cost = unitCost(state.market.meat * mods.meatPrice, state.market.flour * mods.flourPrice, d.meatG);
+  const avgWeekend = (5 + 2 * 1.15) / 7;
   return {
     unitCost: Math.round(cost),
     margin: Math.round(d.price - cost - d.price * B.taxRate),
-    capacityPerDay: Math.round(dailyCapacity(bakers, helpers, state.morale, mods.capacity)),
+    capacityPerDay: Math.round(dailyCapacity(bakers, helpers, state.morale, mods.capacity) * up.capMult),
+    demandPerDay: Math.round(baseDailyDemand(state, d, state.reputation, mods, up) * avgWeekend),
     meatPrice: Math.round(state.market.meat * mods.meatPrice),
   };
 }
@@ -154,20 +172,14 @@ export function simulateWeek(state, decision, event = null, optionIndex = 0) {
   const cost = unitCost(meatPrice, flourPrice, d.meatG);
 
   // 4) Talab va sotuv (7 kun)
-  const capDay = dailyCapacity(bakers, helpers, s.morale, mods.capacity);
-  const season = B.season[monthOf(s)];
-  // Narx bozordagidan qanchalik uzoq bo'lsa, mijozlar shuncha sezgir bo'ladi
-  const rel = d.price / B.ref.price;
-  const elasticity = B.elasticity + 3 * Math.max(0, rel - 1);
-  const priceF = Math.pow(rel, -elasticity);
-  const repF = 0.3 + (1.4 * clamp(s.reputation + repShock, 0, 100)) / 100;
-  const qualF = Math.pow(clamp(d.meatG / B.ref.meatG, 0.4, 1.8), 0.8);
-  const mktF = 1 + 0.12 * Math.log1p(d.marketing / 300000);
+  const up = upgradeEffects(s.upgrades);
+  const capDay = dailyCapacity(bakers, helpers, s.morale, mods.capacity) * up.capMult;
+  const base = baseDailyDemand(s, d, s.reputation + repShock, mods, up);
   let demand = 0;
   let sold = 0;
   for (let day = 0; day < 7; day++) {
     const weekend = day >= 5 ? 1.15 : 1;
-    const dd = B.ref.dailyDemand * priceF * repF * qualF * mktF * season * mods.demand * weekend * (0.9 + 0.2 * rng());
+    const dd = base * weekend * (0.9 + 0.2 * rng());
     demand += dd;
     sold += Math.min(dd, capDay);
   }
@@ -175,20 +187,26 @@ export function simulateWeek(state, decision, event = null, optionIndex = 0) {
   sold = Math.round(sold);
 
   // 5) Moliya
-  const revenue = sold * d.price;
-  const cogs = sold * cost;
-  const wages = bakers * wageWeek('baker') + helpers * wageWeek('helper');
-  const rent = B.rentMonthly / WEEKS_PER_MONTH;
-  const utilities = B.utilitiesMonthly / WEEKS_PER_MONTH;
+  // Yetkazib berish: buyurtmalarning bir qismi ilova orqali, yuqoriroq narxda, komissiya bilan
+  const deliveryShare = up.commission ? 1 - 1 / up.deliveryMult : 0;
+  const somsaRevenue = sold * d.price * (1 + deliveryShare * (up.markup - 1));
+  const teaUnits = up.tea ? sold * up.tea.attach : 0;
+  const revenue = somsaRevenue + teaUnits * (up.tea?.price ?? 0);
+  const cogs = sold * cost + teaUnits * (up.tea?.cost ?? 0);
+  // Yetkazib berish orqali kelgan ulushdan ilova komissiya oladi
+  const commission = sold * deliveryShare * d.price * up.markup * up.commission;
+  const wages = bakers * wageWeek('baker') + helpers * wageWeek('helper') + up.wagesMonthly / WEEKS_PER_MONTH;
+  const rent = (B.rentMonthly + up.rentMonthly) / WEEKS_PER_MONTH;
+  const utilities = (B.utilitiesMonthly + up.utilitiesMonthly) / WEEKS_PER_MONTH;
   const tax = revenue * B.taxRate;
-  const operating = revenue - cogs - wages - rent - utilities - d.marketing - tax;
+  const operating = revenue - cogs - commission - wages - rent - utilities - d.marketing - tax;
   const profit = operating + eventCash - staffOneOff;
   s.cash += profit;
 
   // 6) Obro' va kayfiyat
   const shortage = demand > 0 ? 1 - sold / demand : 0;
   const repBefore = state.reputation;
-  const repTarget = 55 + 90 * (d.meatG / B.ref.meatG - 1) - 60 * Math.max(0, d.price / B.ref.price - 1) - 40 * shortage;
+  const repTarget = 55 + up.repBonus + 90 * (d.meatG / B.ref.meatG - 1) - 60 * Math.max(0, d.price / B.ref.price - 1) - 40 * shortage;
   s.reputation = clamp(s.reputation + repShock + 0.25 * (repTarget - (s.reputation + repShock)), 0, 100);
   if (shortage > 0.08) log.push({ type: 'shortage', lost: demand - sold });
 
@@ -217,6 +235,7 @@ export function simulateWeek(state, decision, event = null, optionIndex = 0) {
     decision: d,
     revenue: Math.round(revenue),
     cogs: Math.round(cogs),
+    commission: Math.round(commission),
     wages: Math.round(wages),
     rent: Math.round(rent),
     utilities: Math.round(utilities),

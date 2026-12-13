@@ -38,6 +38,7 @@ function context(state, decision) {
     recent: state.history.map((h) => h.eventTitle).filter(Boolean),
     recentWeeks: state.history.slice(-4).map((h) => ({ sold: h.sold, demand: h.demand, profit: h.profit })),
     capacityPerDay: p.capacityPerDay,
+    upgrades: Object.keys(state.upgrades || {}),
     unitCost: p.unitCost,
     meatPrice: p.meatPrice,
   };

@@ -4,7 +4,11 @@ import { DECISION_LIMITS as DL } from './data/somsa.js';
 import { fetchEvent, fetchAdvice, isQuietWeek } from './api.js';
 import { LANGS, makeT, fmt } from './i18n.js';
 import Intro from './Intro.jsx';
+import ShopScene from './ShopScene.jsx';
+import { MissionsCard, UpgradesCard, MissionToast, starCount } from './Progress.jsx';
+import { buyUpgrade, checkMissions } from './data/progress.js';
 import './intro.css';
+import './scene.css';
 
 const STORE_KEY = 'biznes-sim-v1';
 
@@ -30,6 +34,8 @@ export default function App() {
   const [advice, setAdvice] = useState(saved?.advice || null);
   const [usedIds, setUsedIds] = useState(saved?.usedIds || []);
   const [loadingEvent, setLoadingEvent] = useState(false);
+  const [toast, setToast] = useState([]);
+  const closeToast = useCallback(() => setToast([]), []);
   const t = makeT(lang);
   // Intro har bir brauzer sessiyasida bir marta ko'rinadi
   const [showIntro, setShowIntro] = useState(() => {
@@ -72,10 +78,22 @@ export default function App() {
     setGame(null); setCurrent(null); setReport(null); setAdvice(null);
   }
 
+  // Missiyalarni tekshirib, yangilarini bildirishnomada ko'rsatadi
+  function withMissions(state) {
+    const { state: s, newly } = checkMissions(state);
+    if (newly.length) setToast(newly);
+    return s;
+  }
+
+  function buy(id) {
+    setGame(withMissions(buyUpgrade(game, id)));
+  }
+
   async function endWeek() {
     const pre = game;
     const ev = eventIn(current, lang);
-    const { state: next, report: rep } = simulateWeek(pre, decision, ev, option);
+    const { state: simulated, report: rep } = simulateWeek(pre, decision, ev, option);
+    const next = withMissions(simulated);
     setGame(next);
     setReport({ ...rep, eventOptionCount: ev?.options.length || 0 });
     const nextDecision = { ...decision, hireBaker: 0, hireHelper: 0 };
@@ -122,22 +140,32 @@ export default function App() {
       {game && (
         <main className="layout">
           <section className="col">
-            <Kpis t={t} game={game} />
+            <div className="o-kpis"><Kpis t={t} game={game} /></div>
+            <div className="o-scene"><ShopScene t={t} game={game} decision={decision} p={preview(game, decision)} /></div>
             {game.status === 'playing' && (
-              <>
-                <EventCard t={t} lang={lang} current={current} loading={loadingEvent} option={option} setOption={setOption} />
+              <div className="o-decisions">
                 <DecisionPanel t={t} game={game} decision={decision} setDecision={setDecision}
                   onEnd={endWeek} disabled={loadingEvent || !current} />
-              </>
+              </div>
             )}
           </section>
           <section className="col">
-            <AdvisorCard t={t} lang={lang} advice={advice} />
-            <ReportCard t={t} report={report} />
-            <CashChart t={t} history={game.history} />
+            {game.status === 'playing' && (
+              <div className="o-event">
+                <EventCard t={t} lang={lang} current={current} loading={loadingEvent} option={option} setOption={setOption} />
+              </div>
+            )}
+            <div className="o-advisor"><AdvisorCard t={t} lang={lang} advice={advice} /></div>
+            <div className="o-missions"><MissionsCard t={t} lang={lang} game={game} /></div>
+            {game.status === 'playing' && (
+              <div className="o-upgrades"><UpgradesCard t={t} lang={lang} game={game} onBuy={buy} /></div>
+            )}
+            <div className="o-report"><ReportCard t={t} report={report} /></div>
+            <div className="o-chart"><CashChart t={t} history={game.history} /></div>
           </section>
         </main>
       )}
+      <MissionToast t={t} lang={lang} ids={toast} onClose={closeToast} />
       <footer className="foot">{t('assumptions')}</footer>
     </div>
   );
@@ -316,6 +344,7 @@ function ReportCard({ t, report }) {
   const rows = [
     ['revenue', report.revenue, 1],
     ['cogs', report.cogs, -1],
+    ['commission', report.commission || 0, -1],
     ['wages', report.wages, -1],
     ['rent', report.rent, -1],
     ['utilities', report.utilities, -1],
@@ -439,7 +468,7 @@ function GameOver({ t, game, onRestart }) {
           <div className="kpi"><div className="kpi-label">{t('totalProfit')}</div><div className={`kpi-value ${total < 0 ? 'neg' : ''}`}>{fmt(total)}</div></div>
           <div className="kpi"><div className="kpi-label">{t('finalCash')}</div><div className="kpi-value">{fmt(game.cash)}</div></div>
           <div className="kpi"><div className="kpi-label">{t('reputation')}</div><div className="kpi-value">{Math.round(game.reputation)}</div></div>
-          <div className="kpi"><div className="kpi-label">{t('week')}</div><div className="kpi-value">{game.history.length}</div></div>
+          <div className="kpi"><div className="kpi-label">{t('missionsTitle')}</div><div className="kpi-value">★ {starCount(game)}</div></div>
         </div>
         <button className="primary wide" onClick={onRestart}>{t('playAgain')}</button>
       </div>

@@ -31,6 +31,7 @@ export default async function handler(req, res) {
 - Staff: ${Number(context.bakers) || 2} bakers, ${Number(context.helpers) || 0} helpers
 - Price per somsa: ${Number(context.price) || 10000} so'm, meat per somsa: ${Number(context.meatG) || 45} g
 - Last week: sold ${Number(context.lastSold) || 0} of ${Number(context.lastDemand) || 0} demanded, profit ${Math.round(Number(context.lastProfit) || 0)} so'm
+- Investments already made: ${(Array.isArray(context.upgrades) ? context.upgrades : []).map((s) => String(s).slice(0, 20)).join(', ') || 'none'} (tea = sells tea, delivery = on a delivery app, tandir2 = second oven, renovation = renovated, branch = second branch)
 - Recent events (do not repeat): ${(Array.isArray(context.recent) ? context.recent : []).slice(-6).map((s) => String(s).slice(0, 80)).join('; ') || 'none'}`;
 
     const raw = await callClaude({ system: SYSTEM, prompt, maxTokens: 2000 });
