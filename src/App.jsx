@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { newGame, simulateWeek, defaultDecision, preview, CONFIG } from './engine/engine.js';
 import { DECISION_LIMITS as DL } from './data/somsa.js';
 import { fetchEvent, fetchAdvice, isQuietWeek } from './api.js';
 import { LANGS, makeT, fmt } from './i18n.js';
+import Intro from './Intro.jsx';
+import './intro.css';
 
 const STORE_KEY = 'biznes-sim-v1';
 
@@ -29,6 +31,16 @@ export default function App() {
   const [usedIds, setUsedIds] = useState(saved?.usedIds || []);
   const [loadingEvent, setLoadingEvent] = useState(false);
   const t = makeT(lang);
+  // Intro har bir brauzer sessiyasida bir marta ko'rinadi
+  const [showIntro, setShowIntro] = useState(() => {
+    try { return !sessionStorage.getItem('intro-seen'); } catch { return true; }
+  });
+  const [introLeaving, setIntroLeaving] = useState(false);
+  const closeIntro = useCallback(() => {
+    try { sessionStorage.setItem('intro-seen', '1'); } catch { /* storage yo'q */ }
+    setIntroLeaving(true);
+    setTimeout(() => setShowIntro(false), 420);
+  }, []);
 
   useEffect(() => {
     save({ lang, game, current, option, decision, report, advice, usedIds });
@@ -88,6 +100,10 @@ export default function App() {
 
   return (
     <div className="app">
+      {showIntro && (
+        <Intro t={t} lang={lang} setLang={setLang} onDone={closeIntro}
+          hasGame={game?.status === 'playing'} leaving={introLeaving} />
+      )}
       <header className="topbar">
         <div className="brand">
           <span className="brand-mark" aria-hidden>◐</span>
