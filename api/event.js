@@ -16,7 +16,7 @@ Effect fields (all optional, out-of-range values are clipped):
 ${Object.entries(LIMITS).map(([k, l]) => `- ${k}: ${l.min}..${l.max} (neutral ${l.def})`).join('\n')}
 meatPrice, flourPrice, demand, capacity are multipliers active for "duration" weeks. reputation and morale are one-time point changes on a 0-100 scale. cash is a one-time amount in Uzbek so'm (negative = expense). Keep magnitudes realistic: weekly revenue is about 30-35 million so'm.
 
-Write every text field in three languages: "uz" = Uzbek in Latin script, "ru" = Russian, "en" = English. The three versions must say the same thing.
+Write every text field in three languages: "uz" = Uzbek in Latin script, "ru" = Russian, "en" = English. The three versions must say the same thing. Uzbek must be written ONLY in the Latin alphabet (o\', g\', sh, ch, q, x, h — e.g. "Go\'sht narxi oshdi"), never in Cyrillic.
 
 Respond with ONLY a JSON object:
 {"title": {"uz": "...", "ru": "...", "en": "..."}, "description": {"uz": "2-3 sentences", "ru": "...", "en": "..."}, "base": {...}, "options": [{"label": {"uz": "...", "ru": "...", "en": "..."}, "effects": {...}}]}`;

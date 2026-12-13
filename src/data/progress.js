@@ -131,6 +131,7 @@ function profitStreak(s) {
   return n;
 }
 const M = 1000000;
+const worth = (s) => s.cash - (s.loan?.balance ?? 0);
 
 export const MISSIONS = [
   { id: 'first_profit', title: t('Birinchi foyda', 'Первая прибыль', 'First profit'),
@@ -155,8 +156,11 @@ export const MISSIONS = [
     hint: t("Ishchilar kayfiyati 75", 'Настрой команды 75', 'Staff morale at 75'),
     progress: (s) => [Math.round(s.morale), 75] },
   { id: 'cash60', title: t('Yostiq', 'Подушка', 'Safety cushion'),
-    hint: t("Kassada 60 mln", '60 млн в кассе', '60M in cash'),
-    progress: (s) => [Math.max(0, s.cash / M), 60] },
+    hint: t("Sof aktiv 60 mln (kassa minus qarz)", 'Чистые активы 60 млн (касса минус долг)', '60M net worth (cash minus debt)'),
+    progress: (s) => [Math.max(0, worth(s) / M), 60] },
+  { id: 'loan_paid', title: t('Qarzsiz', 'Без долгов', 'Debt-free'),
+    hint: t("Kredit olib, uni to'liq yoping", 'Возьмите кредит и полностью погасите его', 'Take a loan and pay it off in full'),
+    progress: (s) => [Math.min(s.loansRepaid || 0, 1), 1] },
   { id: 'three_upgrades', title: t('Rivojlanish', 'Развитие', 'Growing'),
     hint: t("3 ta takomillashtirish", '3 улучшения', 'Own 3 upgrades'),
     progress: (s) => [Math.min(owned(s), 3), 3] },
@@ -167,8 +171,8 @@ export const MISSIONS = [
     hint: t("Ikkinchi filialni oching", 'Откройте второй филиал', 'Open a second branch'),
     progress: (s) => [s.upgrades?.branch ? 1 : 0, 1] },
   { id: 'cash150', title: t('Somsa magnati', 'Самса-магнат', 'Somsa tycoon'),
-    hint: t("Kassada 150 mln", '150 млн в кассе', '150M in cash'),
-    progress: (s) => [Math.max(0, s.cash / M), 150] },
+    hint: t("Sof aktiv 150 mln", 'Чистые активы 150 млн', '150M net worth'),
+    progress: (s) => [Math.max(0, worth(s) / M), 150] },
 ];
 
 // Yangi bajarilgan missiyalarni belgilaydi

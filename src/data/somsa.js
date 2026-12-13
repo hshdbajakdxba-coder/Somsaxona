@@ -43,6 +43,9 @@ export const SOMSA = {
   hireCost: 400000,      // yangi ishchini topish va o'rgatish
   severanceWeeks: 2,     // bo'shatganda beriladigan haftalik maosh
 
+  // Bank krediti: yillik foiz, muddat (hafta), mumkin bo'lgan summalar
+  loan: { annualRate: 0.24, termWeeks: 26, amounts: [10000000, 20000000, 40000000] },
+
   startCash: 30000000,   // boshlang'ich kapital (jihozlar allaqachon olingan)
   bankruptLimit: -10000000,
   totalWeeks: 26,

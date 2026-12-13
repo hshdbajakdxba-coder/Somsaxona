@@ -1,3 +1,4 @@
+import { toLatin } from './translit.js';
 // Vaziyat (event) ta'sirlarining qat'iy chegaralari.
 // AI faqat shu koeffitsientlarni taklif qiladi, raqamlarni esa engine hisoblaydi.
 // Bu fayl ham brauzerda, ham /api serverless funksiyalarida ishlatiladi.
@@ -49,7 +50,11 @@ export const LANG_IDS = ['uz', 'ru', 'en'];
 // tekis vaziyat yasaymiz (ta'sirlar hammasida bir xil).
 export function sanitizeEventI18n(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const pick = (v, lang) => (v && typeof v === 'object' ? v[lang] ?? v.uz ?? v.en : v);
+  const pick = (v, lang) => {
+    const val = v && typeof v === 'object' ? v[lang] ?? v.uz ?? v.en : v;
+    // "uz" har doim lotin yozuvida bo'lsin
+    return lang === 'uz' ? toLatin(val) : val;
+  };
   const out = {};
   for (const lang of LANG_IDS) {
     const ev = sanitizeEvent({

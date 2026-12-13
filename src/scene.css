@@ -126,3 +126,38 @@
   .scene *, .toast, .toast * { animation: none !important; }
   .person.leaving { opacity: .45; }
 }
+
+/* ---------- "Nega?" ---------- */
+.why { margin-top: 14px; padding: 12px 14px; background: var(--surface-2); border-radius: 12px; }
+.why .eyebrow { margin-bottom: .25rem; }
+.why-head { font-weight: 600; margin: 0 0 .4rem; }
+.why-list { list-style: none; margin: 0 0 .4rem; padding: 0; display: grid; gap: 4px; font-size: .9rem; }
+.why-list li { display: flex; justify-content: space-between; gap: 12px; }
+.why-list b { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.why-tip { font-size: .88rem; margin: .35rem 0 0; }
+.pl tr.sub td { font-size: .85rem; color: var(--muted); border-bottom: 0; padding-top: .15rem; }
+.kpi-note { font-size: .74rem; color: var(--bad); margin-top: 2px; }
+
+/* ---------- Kredit ---------- */
+.loan-options { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: .6rem; }
+.loan-opt { display: grid; gap: 2px; text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: .6rem .7rem; color: var(--ink); }
+.loan-opt:hover { border-color: var(--clay); }
+.loan-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: .5rem 0; }
+.loan-stats div { display: grid; }
+.loan-stats b { font-variant-numeric: tabular-nums; font-size: 1.05rem; }
+.loan .buy { margin-top: 12px; }
+@media (max-width: 560px) { .loan-options { grid-template-columns: 1fr; } }
+
+/* ---------- Yakuniy karta ---------- */
+.overlay { overflow-y: auto; }
+.final { max-width: 560px; text-align: left; margin: auto; }
+.final h2, .final > p { text-align: center; }
+.grade { width: 84px; height: 84px; margin: 0 auto 10px; border-radius: 50%; display: grid; place-items: center; font: 600 2.6rem var(--serif); color: #fff; background: var(--clay); box-shadow: 0 8px 24px rgba(0,0,0,.18); animation: pop .5s cubic-bezier(.3,1.5,.5,1) both; }
+.grade-A { background: #3f7d4e; } .grade-B { background: #5b8a3a; } .grade-C { background: var(--ember); } .grade-D { background: #b5532c; } .grade-F { background: var(--bad); }
+.fin-weeks { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 14px 0; }
+.fin-week { background: var(--surface-2); border-radius: 10px; padding: 8px 10px; display: grid; gap: 2px; }
+.lessons { margin: .3rem 0 1rem; padding-left: 1.1rem; display: grid; gap: 6px; font-size: .92rem; }
+.lessons li.good::marker { content: '✓  '; color: var(--good); }
+.lessons li.bad::marker { content: '!  '; color: var(--bad); font-weight: 700; }
+@media (max-width: 560px) { .fin-weeks { grid-template-columns: 1fr; } }
+@media (max-width: 860px) { .o-loan { order: 8; } .o-report { order: 9; } .o-chart { order: 10; } }

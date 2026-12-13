@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { newGame, simulateWeek, defaultDecision, preview, CONFIG } from './engine/engine.js';
+import { newGame, simulateWeek, defaultDecision, preview, CONFIG, takeLoan, repayLoan, loanPayment } from './engine/engine.js';
+import { explainWeek, finalReport } from './engine/explain.js';
+import { WhyList, money, renderText } from './Why.jsx';
 import { DECISION_LIMITS as DL } from './data/somsa.js';
 import { fetchEvent, fetchAdvice, isQuietWeek } from './api.js';
 import { LANGS, makeT, fmt } from './i18n.js';
 import Intro from './Intro.jsx';
+import { toLatin } from './shared/translit.js';
 import ShopScene from './ShopScene.jsx';
-import { MissionsCard, UpgradesCard, MissionToast, starCount } from './Progress.jsx';
+import { MissionsCard, UpgradesCard, MissionToast, LoanCard } from './Progress.jsx';
 import { buyUpgrade, checkMissions } from './data/progress.js';
 import './intro.css';
 import './scene.css';
@@ -13,8 +16,18 @@ import './scene.css';
 const STORE_KEY = 'biznes-sim-v1';
 
 // Joriy vaziyatni tanlangan tilda qaytaradi (eski saqlangan o'yinlar uchun .event ham qo'llab-quvvatlanadi)
-const eventIn = (current, lang) => current?.events?.[lang] || current?.events?.uz || current?.event || null;
-const textIn = (v, lang) => (v && typeof v === 'object' ? v[lang] || v.uz || '' : v || '');
+const latinEvent = (ev) => ev && {
+  ...ev, title: toLatin(ev.title), description: toLatin(ev.description),
+  options: ev.options.map((o) => ({ ...o, label: toLatin(o.label) })),
+};
+const eventIn = (current, lang) => {
+  const ev = current?.events?.[lang] || current?.events?.uz || current?.event || null;
+  return lang === 'uz' ? latinEvent(ev) : ev;
+};
+const textIn = (v, lang) => {
+  const s = v && typeof v === 'object' ? v[lang] || v.uz || '' : v || '';
+  return lang === 'uz' ? toLatin(s) : s;
+};
 
 function load() {
   try { return JSON.parse(localStorage.getItem(STORE_KEY)) || null; } catch { return null; }
@@ -88,6 +101,8 @@ export default function App() {
   function buy(id) {
     setGame(withMissions(buyUpgrade(game, id)));
   }
+  const borrow = (amount) => setGame(withMissions(takeLoan(game, amount)));
+  const repay = () => setGame(withMissions(repayLoan(game)));
 
   async function endWeek() {
     const pre = game;
@@ -95,7 +110,7 @@ export default function App() {
     const { state: simulated, report: rep } = simulateWeek(pre, decision, ev, option);
     const next = withMissions(simulated);
     setGame(next);
-    setReport({ ...rep, eventOptionCount: ev?.options.length || 0 });
+    setReport({ ...rep, eventOptionCount: ev?.options.length || 0, why: explainWeek(rep, report?.week === pre.week - 1 ? report : null) });
     const nextDecision = { ...decision, hireBaker: 0, hireHelper: 0 };
     setDecision(nextDecision);
 
@@ -136,7 +151,7 @@ export default function App() {
       </header>
 
       {!game && <StartScreen t={t} onStart={start} />}
-      {game && game.status !== 'playing' && <GameOver t={t} game={game} onRestart={reset} />}
+      {game && game.status !== 'playing' && <FinalCard t={t} lang={lang} game={game} onRestart={reset} />}
       {game && (
         <main className="layout">
           <section className="col">
@@ -159,6 +174,11 @@ export default function App() {
             <div className="o-missions"><MissionsCard t={t} lang={lang} game={game} /></div>
             {game.status === 'playing' && (
               <div className="o-upgrades"><UpgradesCard t={t} lang={lang} game={game} onBuy={buy} /></div>
+            )}
+            {game.status === 'playing' && (
+              <div className="o-loan">
+                <LoanCard t={t} game={game} onTake={borrow} onRepay={repay} cfg={CONFIG.loan} loanPayment={loanPayment} />
+              </div>
             )}
             <div className="o-report"><ReportCard t={t} report={report} /></div>
             <div className="o-chart"><CashChart t={t} history={game.history} /></div>
@@ -209,7 +229,8 @@ function Kpis({ t, game }) {
       <div className="kpi-grid">
         <Kpi label={t('cash')} value={`${fmt(game.cash)}`} unit={t('som')}
           tone={game.cash < 0 ? 'bad' : null}
-          delta={last ? last.profit : null} />
+          delta={last ? last.profit : null}
+          note={game.loan ? t('kpiDebt', { m: money(t, game.loan.balance) }) : null} />
         <Kpi label={t('reputation')} value={Math.round(game.reputation)} unit="/100" meter={game.reputation}
           delta={last && prev ? last.reputation - prev.reputation : null} small />
         <Kpi label={t('morale')} value={Math.round(game.morale)} unit="/100" meter={game.morale}
@@ -229,11 +250,12 @@ function Kpis({ t, game }) {
   );
 }
 
-function Kpi({ label, value, unit, delta, meter, tone, small }) {
+function Kpi({ label, value, unit, delta, meter, tone, small, note }) {
   return (
     <div className={`kpi ${tone || ''}`}>
       <div className="kpi-label">{label}</div>
       <div className="kpi-value">{value} <span className="kpi-unit">{unit}</span></div>
+      {note && <div className="kpi-note">{note}</div>}
       {meter != null && <div className="meter"><i style={{ width: `${Math.max(2, meter)}%` }} /></div>}
       {delta != null && delta !== 0 && (
         <div className={`delta ${delta > 0 ? 'up' : 'down'}`}>
@@ -345,6 +367,7 @@ function ReportCard({ t, report }) {
     ['revenue', report.revenue, 1],
     ['cogs', report.cogs, -1],
     ['commission', report.commission || 0, -1],
+    ['interest', report.interest || 0, -1],
     ['wages', report.wages, -1],
     ['rent', report.rent, -1],
     ['utilities', report.utilities, -1],
@@ -375,8 +398,15 @@ function ReportCard({ t, report }) {
             <td>{t('profit')}</td>
             <td className={report.profit < 0 ? 'neg' : 'pos'}>{report.profit < 0 ? '−' : '+'}{fmt(Math.abs(report.profit))} {t('som')}</td>
           </tr>
+          {report.principalPaid > 0 && (
+            <>
+              <tr className="sub"><td>{t('principalRow')}</td><td className="neg">−{fmt(report.principalPaid)}</td></tr>
+              <tr className="sub"><td>{t('cashFlowRow')}</td><td className={report.cashFlow < 0 ? 'neg' : ''}>{report.cashFlow < 0 ? '−' : '+'}{fmt(Math.abs(report.cashFlow))}</td></tr>
+            </>
+          )}
         </tbody>
       </table>
+      <WhyList t={t} items={report.why} />
       {report.log.length > 0 && (
         <ul className="log">
           {report.log.map((l, i) => (
@@ -384,6 +414,7 @@ function ReportCard({ t, report }) {
               {l.type === 'event' && <>{l.title}. <span className="muted">{t('logChoice')}: {l.choice}</span></>}
               {l.type === 'shortage' && t('logShortage', { n: fmt(l.lost) })}
               {l.type === 'quit' && t('logQuit')}
+              {l.type === 'loanPaid' && t('logLoanPaid')}
             </li>
           ))}
         </ul>
@@ -458,18 +489,35 @@ function CashChart({ t, history }) {
   );
 }
 
-function GameOver({ t, game, onRestart }) {
-  const total = game.history.reduce((a, h) => a + h.profit, 0);
+function FinalCard({ t, lang, game, onRestart }) {
+  const f = finalReport(game);
+  const title = game.status === 'bankrupt' ? t('finalTitleF') : f.grade === 'F' ? t('finalTitleLoss') : t(`finalTitle${f.grade}`);
+  const weekLine = (w) => w && (
+    <div className="fin-week">
+      <span className="muted small">{t('weekN', { w: w.week })}{w.eventTitle ? ` · ${textIn(w.eventTitle, lang)}` : ''}</span>
+      <b className={w.profit < 0 ? 'neg' : 'pos'}>{w.profit < 0 ? '' : '+'}{money(t, w.profit)}</b>
+    </div>
+  );
   return (
     <div className="overlay">
-      <div className="card over">
-        <h2>{game.status === 'bankrupt' ? t('gameOverBankrupt') : t('gameOverDone')}</h2>
+      <div className="card over final" role="dialog" aria-modal="true" aria-labelledby="fin-title">
+        <div className={`grade grade-${f.grade}`} aria-hidden>{f.grade}</div>
+        <h2 id="fin-title">{title}</h2>
+        <p className="muted">{t('finalScore', { s: f.score })}</p>
         <div className="kpi-grid">
-          <div className="kpi"><div className="kpi-label">{t('totalProfit')}</div><div className={`kpi-value ${total < 0 ? 'neg' : ''}`}>{fmt(total)}</div></div>
-          <div className="kpi"><div className="kpi-label">{t('finalCash')}</div><div className="kpi-value">{fmt(game.cash)}</div></div>
+          <div className="kpi"><div className="kpi-label">{t('netWorthLabel')}</div><div className={`kpi-value ${f.netWorth < 0 ? 'neg' : ''}`}>{money(t, f.netWorth)}</div></div>
+          <div className="kpi"><div className="kpi-label">{t('gainLabel')}</div><div className={`kpi-value ${f.gain < 0 ? 'neg' : 'pos'}`}>{f.gain >= 0 ? '+' : ''}{money(t, f.gain)}</div></div>
           <div className="kpi"><div className="kpi-label">{t('reputation')}</div><div className="kpi-value">{Math.round(game.reputation)}</div></div>
-          <div className="kpi"><div className="kpi-label">{t('missionsTitle')}</div><div className="kpi-value">★ {starCount(game)}</div></div>
+          <div className="kpi"><div className="kpi-label">{t('missionsTitle')}</div><div className="kpi-value">★ {f.stars}</div></div>
         </div>
+        <div className="fin-weeks">
+          <div><div className="eyebrow">{t('bestWeek')}</div>{weekLine(f.best)}</div>
+          <div><div className="eyebrow">{t('worstWeek')}</div>{weekLine(f.worst)}</div>
+        </div>
+        <div className="eyebrow">{t('lessonsTitle')}</div>
+        <ul className="lessons">
+          {f.lessons.map((l, i) => <li key={i} className={l.good ? 'good' : 'bad'}>{renderText(t, l)}</li>)}
+        </ul>
         <button className="primary wide" onClick={onRestart}>{t('playAgain')}</button>
       </div>
     </div>

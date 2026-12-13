@@ -113,3 +113,46 @@ export function MissionToast({ t, lang, ids, onClose }) {
     </div>
   );
 }
+
+// ---------- Bank krediti ----------
+export function LoanCard({ t, game, onTake, onRepay, cfg, loanPayment }) {
+  const loan = game.loan;
+  const money = (n) => `${mln(n)} ${t('mlnSom')}`;
+  if (loan) {
+    const paidPct = Math.round((1 - loan.balance / loan.amount) * 100);
+    return (
+      <div className="card loan">
+        <div className="kpi-head">
+          <h3>{t('loanTitle')}</h3>
+          <span className="pill">{t('loanWeeksLeft', { w: loan.weeksLeft })}</span>
+        </div>
+        <div className="loan-stats">
+          <div><span className="muted small">{t('loanBalance')}</span><b>{fmt(loan.balance)}</b></div>
+          <div><span className="muted small">{t('loanPayment')}</span><b>{fmt(loan.payment)}</b></div>
+        </div>
+        <div className="mission-bar"><i style={{ width: `${paidPct}%` }} /></div>
+        <button className="buy" disabled={game.cash < loan.balance} onClick={onRepay}>
+          {game.cash < loan.balance ? t('loanNoCash') : t('loanRepay', { b: money(loan.balance) })}
+        </button>
+      </div>
+    );
+  }
+  return (
+    <div className="card loan">
+      <h3>{t('loanTitle')}</h3>
+      <p className="muted small">{t('loanHint', { r: Math.round(cfg.annualRate * 100), w: cfg.termWeeks })}</p>
+      <div className="loan-options">
+        {cfg.amounts.map((a) => {
+          const p = loanPayment(a);
+          return (
+            <button key={a} className="loan-opt" onClick={() => onTake(a)}>
+              <b>{t('loanTake', { a: mln(a) })}</b>
+              <span className="small">{t('loanPerWeek', { p: fmt(p) })}</span>
+              <span className="small muted">{t('loanTotalInterest', { i: money(p * cfg.termWeeks - a) })}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

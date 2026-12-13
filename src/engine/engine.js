@@ -200,8 +200,22 @@ export function simulateWeek(state, decision, event = null, optionIndex = 0) {
   const utilities = (B.utilitiesMonthly + up.utilitiesMonthly) / WEEKS_PER_MONTH;
   const tax = revenue * B.taxRate;
   const operating = revenue - cogs - commission - wages - rent - utilities - d.marketing - tax;
-  const profit = operating + eventCash - staffOneOff;
-  s.cash += profit;
+  // Kredit: foiz — xarajat (foydadan), asosiy qarz — faqat pul oqimidan
+  let interest = 0;
+  let principalPaid = 0;
+  if (s.loan) {
+    interest = s.loan.balance * (s.loan.rate / 52);
+    const pay = Math.min(s.loan.payment, s.loan.balance + interest);
+    principalPaid = pay - interest;
+    s.loan = { ...s.loan, balance: s.loan.balance - principalPaid, weeksLeft: s.loan.weeksLeft - 1 };
+    if (s.loan.balance < 1000) {
+      s.loan = null;
+      s.loansRepaid = (s.loansRepaid || 0) + 1;
+      log.push({ type: 'loanPaid' });
+    }
+  }
+  const profit = operating + eventCash - staffOneOff - interest;
+  s.cash += profit - principalPaid;
 
   // 6) Obro' va kayfiyat
   const shortage = demand > 0 ? 1 - sold / demand : 0;
@@ -243,7 +257,10 @@ export function simulateWeek(state, decision, event = null, optionIndex = 0) {
     tax: Math.round(tax),
     eventCash: Math.round(eventCash),
     staffOneOff: Math.round(staffOneOff),
+    interest: Math.round(interest),
+    principalPaid: Math.round(principalPaid),
     profit: Math.round(profit),
+    cashFlow: Math.round(profit - principalPaid),
     sold,
     demand,
     capacity: Math.round(capDay * 7),
@@ -260,6 +277,8 @@ export function simulateWeek(state, decision, event = null, optionIndex = 0) {
   s.history.push({
     week: state.week, cash: report.cash, profit: report.profit, revenue: report.revenue,
     sold, demand, reputation: report.reputation, morale: report.morale,
+    price: d.price, meatG: d.meatG, unitCost: report.unitCost,
+    loanBalance: Math.round(s.loan?.balance ?? 0),
     eventTitle: event?.title ?? null,
   });
   s.week += 1;
@@ -288,5 +307,32 @@ export function offlineAdvice(state, event) {
             }
   return { decision: best.decision, option: best.option };
 }
+
+// ---------- Kredit ----------
+export function loanPayment(amount, annualRate = B.loan.annualRate, weeks = B.loan.termWeeks) {
+  const r = annualRate / 52;
+  return (amount * r) / (1 - Math.pow(1 + r, -weeks));
+}
+
+export function takeLoan(state, amount) {
+  if (state.loan || !B.loan.amounts.includes(amount) || state.status !== 'playing') return state;
+  return {
+    ...state,
+    cash: state.cash + amount,
+    loan: {
+      amount, balance: amount, rate: B.loan.annualRate, weeksLeft: B.loan.termWeeks,
+      payment: Math.round(loanPayment(amount)), week: state.week,
+    },
+    loansTaken: (state.loansTaken || 0) + 1,
+  };
+}
+
+export function repayLoan(state) {
+  if (!state.loan || state.cash < state.loan.balance) return state;
+  return { ...state, cash: state.cash - state.loan.balance, loan: null, loansRepaid: (state.loansRepaid || 0) + 1 };
+}
+
+// Sof aktiv = kassa − qolgan qarz (kredit bilan "boyib ketish"ning oldini oladi)
+export const netWorth = (state) => state.cash - (state.loan?.balance ?? 0);
 
 export const CONFIG = B;

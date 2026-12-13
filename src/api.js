@@ -39,6 +39,8 @@ function context(state, decision) {
     recentWeeks: state.history.slice(-4).map((h) => ({ sold: h.sold, demand: h.demand, profit: h.profit })),
     capacityPerDay: p.capacityPerDay,
     upgrades: Object.keys(state.upgrades || {}),
+    loanBalance: Math.round(state.loan?.balance ?? 0),
+    loanPayment: state.loan?.payment ?? 0,
     unitCost: p.unitCost,
     meatPrice: p.meatPrice,
   };
